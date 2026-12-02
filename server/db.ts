@@ -5,25 +5,43 @@ import path from 'path';
 
 const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const envStorageDir = process.env.STORAGE_DIR?.trim();
-const rootBase = envStorageDir
-  ? path.resolve(envStorageDir)
-  : isServerless
-    ? path.resolve('/tmp', 'techtalkhub')
-    : process.cwd();
+
+function tryEnsureStorageDirs(base: string): boolean {
+  try {
+    const d = path.resolve(base, 'data');
+    const u = path.resolve(base, 'uploads', 'avatars');
+    const c = path.resolve(base, 'uploads', 'certificates');
+    fs.mkdirSync(d, { recursive: true });
+    fs.mkdirSync(u, { recursive: true });
+    fs.mkdirSync(c, { recursive: true });
+    fs.accessSync(d, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const candidates: string[] = [];
+if (envStorageDir) candidates.push(path.resolve(envStorageDir));
+if (!isServerless) candidates.push(process.cwd());
+candidates.push(path.resolve('/tmp', 'techtalkhub'));
+
+let rootBase = candidates[candidates.length - 1];
+for (const candidate of candidates) {
+  if (tryEnsureStorageDirs(candidate)) {
+    if (envStorageDir && candidate !== path.resolve(envStorageDir)) {
+      console.warn(
+        `[TechTalkHub Storage] Cannot write to STORAGE_DIR="${envStorageDir}" (ensure a Persistent Disk is mounted there). Falling back to "${candidate}".`
+      );
+    }
+    rootBase = candidate;
+    break;
+  }
+}
 
 const DATA_DIR = path.resolve(rootBase, 'data');
 const UPLOAD_DIR = path.resolve(rootBase, 'uploads', 'avatars');
 const CERT_DIR = path.resolve(rootBase, 'uploads', 'certificates');
-
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-}
-if (!fs.existsSync(UPLOAD_DIR)) {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-}
-if (!fs.existsSync(CERT_DIR)) {
-  fs.mkdirSync(CERT_DIR, { recursive: true });
-}
 
 export const DB_PATH = path.join(DATA_DIR, 'techtalkhub.db');
 export const AVATAR_UPLOAD_DIR = UPLOAD_DIR;

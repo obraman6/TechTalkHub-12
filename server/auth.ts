@@ -7,12 +7,14 @@ const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 function getSessionSecret(): string {
   const envSecret = process.env.SESSION_SECRET?.trim();
   if (envSecret && envSecret.length >= 16) return envSecret;
-  if (process.env.VERCEL) {
+  if (process.env.VERCEL || process.env.RENDER) {
     const seed =
       process.env.VERCEL_PROJECT_ID ||
       process.env.VERCEL_GIT_REPO_ID ||
+      process.env.RENDER_SERVICE_ID ||
+      process.env.RENDER_EXTERNAL_HOSTNAME ||
       process.env.VERCEL_URL ||
-      'techtalkhub-vercel-session';
+      'techtalkhub-cloud-session';
     return crypto.createHash('sha256').update(seed).digest('hex');
   }
   return EPHEMERAL_SESSION_SECRET;
