@@ -11,6 +11,7 @@ import {
   User,
 } from 'lucide-react';
 import { TechTalkHubFullLogo } from './Navbar';
+import { downloadCertificatePdf } from '../lib/api';
 
 export interface CertificateDisplayData {
   certificate_id: string;
@@ -69,6 +70,8 @@ export function CertificateRenderer({
   showActions?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [photoLoadError, setPhotoLoadError] = useState(false);
 
   const isRevoked = certificate.status === 'REVOKED';
@@ -139,13 +142,27 @@ export function CertificateRenderer({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={`/api/certificates/${encodeURIComponent(certificate.certificate_id)}/pdf`}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+            <button
+              type="button"
+              disabled={downloading}
+              onClick={async () => {
+                setDownloadError(null);
+                setDownloading(true);
+                try {
+                  await downloadCertificatePdf(certificate.certificate_id);
+                } catch (err) {
+                  setDownloadError(
+                    err instanceof Error ? err.message : 'Unable to download PDF.'
+                  );
+                } finally {
+                  setDownloading(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               <Download className="w-4 h-4" />
-              Download PDF
-            </a>
+              {downloading ? 'Preparing PDF...' : 'Download PDF'}
+            </button>
             <button
               type="button"
               onClick={handleCopyLink}
@@ -171,6 +188,9 @@ export function CertificateRenderer({
             </Link>
           </div>
         </div>
+      )}
+      {downloadError && (
+        <p className="text-xs font-medium text-red-600 no-print">{downloadError}</p>
       )}
 
       {/* Prestige Navy & Gold Geometric Certificate Canvas */}

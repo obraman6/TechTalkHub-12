@@ -3,14 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
-  Download,
-  Eye,
+  Lock,
   Search,
   ShieldCheck,
   User,
   XCircle,
 } from 'lucide-react';
-import { CertificateRenderer } from '../components/CertificateRenderer';
 import { TechTalkHubLogoMark } from '../components/Navbar';
 import { apiFetch, ApiError } from '../lib/api';
 
@@ -54,7 +52,6 @@ export function VerifyCertificatePage() {
   const [inputCode, setInputCode] = useState(certificateId || '');
   const [result, setResult] = useState<VerifyPayload | null>(null);
   const [loading, setLoading] = useState(Boolean(certificateId));
-  const [showFullCertificate, setShowFullCertificate] = useState(false);
 
   useEffect(() => {
     if (!certificateId) {
@@ -66,7 +63,6 @@ export function VerifyCertificatePage() {
 
     setInputCode(certificateId);
     setLoading(true);
-    setShowFullCertificate(false);
 
     apiFetch<VerifyPayload>(`/api/verify/${encodeURIComponent(certificateId)}`)
       .then((res) => {
@@ -339,44 +335,26 @@ export function VerifyCertificatePage() {
                   </div>
                 )}
 
-                {/* Action Buttons */}
-                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3">
+                {/* Verification-only Actions & Notice */}
+                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                  <div className="inline-flex items-center gap-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                    <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span>
+                      Verification view only — certificate downloads are disabled on public QR scans.
+                    </span>
+                  </div>
                   {cert.public_profile_enabled && (
                     <Link
                       to={`/profile/${encodeURIComponent(cert.student_username)}`}
-                      className="px-4 py-2.5 text-sm font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                      className="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
                     >
                       View Student Profile
                     </Link>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setShowFullCertificate((v) => !v)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-blue-700 border border-blue-200 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                  >
-                    <Eye className="w-4 h-4" />
-                    {showFullCertificate ? 'Hide Certificate Preview' : 'View Certificate'}
-                  </button>
-                  <a
-                    href={`/api/certificates/${encodeURIComponent(cert.certificate_id)}/pdf`}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
-                  >
-                    <Download className="w-4 h-4" />
-                    Download Certificate PDF
-                  </a>
                 </div>
               </div>
             </div>
           </div>
-
-          {showFullCertificate && (
-            <CertificateRenderer
-              certificate={{
-                ...cert,
-                showActions: true,
-              } as never}
-            />
-          )}
         </div>
       )}
     </div>

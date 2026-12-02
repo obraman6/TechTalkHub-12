@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { Router } from 'express';
 import QRCode from 'qrcode';
+import type { AuthenticatedRequest } from '../auth';
 import { logAudit } from '../auth';
 import { resolvePublicBaseUrl, streamCertificatePdf } from '../certificates';
 import { AVATAR_UPLOAD_DIR, db } from '../db';
@@ -289,11 +290,19 @@ publicRouter.get('/verify/:certificateId', verifyLimiter, async (req, res) => {
   )?.value || 'Academic Director, TechTalkHub';
 
   const photoPath = (row.student_photo_snapshot || row.current_photo_path || null) as string | null;
+  const authUser = (req as AuthenticatedRequest).user;
+  const canDownload = Boolean(
+    authUser &&
+      (authUser.role === 'admin' ||
+        authUser.role === 'instructor' ||
+        Number(row.student_id) === authUser.id)
+  );
 
   res.json({
     status: resultStatus,
     certificate: {
       certificate_id: row.certificate_id,
+      can_download: canDownload,
       certificate_type: row.certificate_type,
       level: row.level,
       score: row.score,
@@ -326,7 +335,15 @@ publicRouter.get('/verify/:certificateId', verifyLimiter, async (req, res) => {
   });
 });
 
-publicRouter.get('/certificates/:certificateId/pdf', async (req, res) => {
+publicRouter.get('/certificates/:certificateId/pdf', async (req: AuthenticatedRequest, res) => {
+  if (!req.user) {
+    res.status(401).json({
+      error:
+        'Authentication required. Public QR verification displays credential information only.',
+    });
+    return;
+  }
+
   const rawId = decodeURIComponent(req.params.certificateId || '').trim().toUpperCase();
   const row = db
     .prepare(
@@ -352,6 +369,15 @@ publicRouter.get('/certificates/:certificateId/pdf', async (req, res) => {
     return;
   }
 
+  const isOwner = Number(row.student_id) === req.user.id;
+  const isStaff = req.user.role === 'admin' || req.user.role === 'instructor';
+  if (!isOwner && !isStaff) {
+    res.status(403).json({
+      error: 'Certificate downloads are restricted to the certificate holder and administrators.',
+    });
+    return;
+  }
+
   const directorName = (
     db.prepare(`SELECT value FROM platform_settings WHERE key = 'director_name'`).get() as { value: string } | undefined
   )?.value || 'ENG.Ruben B. Rudovick';
@@ -362,7 +388,7 @@ publicRouter.get('/certificates/:certificateId/pdf', async (req, res) => {
   const baseUrl = resolvePublicBaseUrl(req);
   const verificationUrl = `${baseUrl}/verify/${row.certificate_id}`;
 
-  logAudit(null, 'CERTIFICATE_DOWNLOADED', 'certificate', String(row.certificate_id));
+  logAudit(req.user.id, 'CERTIFICATE_DOWNLOADED', 'certificate', String(row.certificate_id));
 
   await streamCertificatePdf(res, {
     certificate_id: String(row.certificate_id),

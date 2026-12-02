@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { apiFetch, apiUpload } from '../lib/api';
+import { apiFetch, apiUpload, downloadCertificatePdf } from '../lib/api';
 import { syncCertificateToFirestore } from '../lib/firebase';
 import { PhotoFitModal } from '../components/PhotoFitModal';
 
@@ -1946,13 +1946,20 @@ export function AdminDashboard() {
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <a
-                        href={`/api/certificates/${encodeURIComponent(lastIssuedCert.certificate_id)}/pdf`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg"
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await downloadCertificatePdf(lastIssuedCert.certificate_id);
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Unable to download PDF.');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
                         Download PDF
-                      </a>
+                      </button>
                       <Link
                         to={`/certificate/${encodeURIComponent(lastIssuedCert.certificate_id)}`}
                         className="px-3.5 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
@@ -2094,12 +2101,21 @@ export function AdminDashboard() {
                                   >
                                     Preview
                                   </Link>
-                                  <a
-                                    href={`/api/certificates/${encodeURIComponent(String(cert.certificate_id))}/pdf`}
-                                    className="text-slate-700 hover:underline"
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await downloadCertificatePdf(String(cert.certificate_id));
+                                      } catch (err) {
+                                        setError(
+                                          err instanceof Error ? err.message : 'Unable to download PDF.'
+                                        );
+                                      }
+                                    }}
+                                    className="text-slate-700 hover:underline cursor-pointer"
                                   >
                                     PDF
-                                  </a>
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={async () => {

@@ -92,3 +92,36 @@ export async function apiUpload<T = unknown>(
   }
   return payload as T;
 }
+
+export async function downloadCertificatePdf(certificateId: string): Promise<void> {
+  const headers = new Headers();
+  headers.set('X-Requested-With', 'TechTalkHub');
+  if (memoryAuthToken) {
+    headers.set('Authorization', `Bearer ${memoryAuthToken}`);
+  }
+
+  const res = await fetch(`/api/certificates/${encodeURIComponent(certificateId)}/pdf`, {
+    method: 'GET',
+    headers,
+    credentials: 'include',
+  });
+
+  if (!res.ok) {
+    const payload = await res.json().catch(() => null);
+    throw new ApiError(
+      payload?.error || 'Unable to download certificate PDF. Please sign in and try again.',
+      res.status,
+      payload
+    );
+  }
+
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${certificateId}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

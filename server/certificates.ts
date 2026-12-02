@@ -7,26 +7,76 @@ import QRCode from 'qrcode';
 import { AVATAR_UPLOAD_DIR, CERT_PDF_DIR, db } from './db';
 import { logAudit } from './auth';
 
+function normalizeBaseUrl(raw?: string | null): string | null {
+  const val = raw?.trim();
+  if (!val || val === 'MY_APP_URL') return null;
+  const withProto = /^https?:\/\//i.test(val)
+    ? val
+    : val.startsWith('localhost') || val.startsWith('127.0.0.1')
+      ? `http://${val}`
+      : `https://${val}`;
+  try {
+    const u = new URL(withProto);
+    return `${u.protocol}//${u.host}`;
+  } catch {
+    return null;
+  }
+}
+
 export function resolvePublicBaseUrl(req?: Request): string {
+  const reqProtoRaw = req
+    ? ((req.headers['x-forwarded-proto'] as string) || req.protocol || 'https').split(',')[0].trim()
+    : 'https';
+  const reqHostRaw = req
+    ? ((req.headers['x-forwarded-host'] as string) || req.headers.host || '').split(',')[0].trim()
+    : '';
+  const reqOrigin = reqHostRaw ? normalizeBaseUrl(`${reqProtoRaw}://${reqHostRaw}`) : null;
+  const reqIsLivePublic =
+    Boolean(reqOrigin) &&
+    !reqHostRaw.includes('localhost') &&
+    !reqHostRaw.includes('127.0.0.1');
+
   const setting = db
     .prepare(`SELECT value FROM platform_settings WHERE key = 'verification_base_url'`)
     .get() as { value: string } | undefined;
-  const configured = setting?.value?.trim();
-  if (configured && configured.startsWith('http')) {
-    return configured.replace(/\/+$/, '');
-  }
-  const envUrl = process.env.APP_URL?.trim();
-  if (envUrl && envUrl !== 'MY_APP_URL' && envUrl.startsWith('http')) {
-    return envUrl.replace(/\/+$/, '');
-  }
-  if (req) {
-    const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
-    const host = (req.headers['x-forwarded-host'] as string) || req.headers.host;
-    if (host) {
-      return `${proto}://${host}`;
+  const configured = normalizeBaseUrl(setting?.value);
+  const envUrl = normalizeBaseUrl(process.env.APP_URL);
+
+  if (configured) {
+    const isStalePlaceholder =
+      reqIsLivePublic &&
+      (configured.includes('localhost') ||
+        configured.includes('127.0.0.1') ||
+        (configured.includes('ais-dev-') && !reqHostRaw.includes('ais-dev-')));
+    if (!isStalePlaceholder) {
+      return configured;
     }
   }
+
+  if (
+    envUrl &&
+    !(
+      reqIsLivePublic &&
+      (envUrl.includes('localhost') ||
+        envUrl.includes('127.0.0.1') ||
+        (envUrl.includes('ais-dev-') && !reqHostRaw.includes('ais-dev-')))
+    )
+  ) {
+    return envUrl;
+  }
+  if (reqOrigin) {
+    return reqOrigin;
+  }
   return 'http://localhost:3000';
+}
+
+export async function generateVerificationQrData(verificationUrl: string): Promise<string> {
+  return QRCode.toDataURL(verificationUrl, {
+    width: 300,
+    margin: 1,
+    errorCorrectionLevel: 'M',
+    color: { dark: '#0F172A', light: '#FFFFFF' },
+  });
 }
 
 export function generateUniqueCertificateId(courseCode: string): string {

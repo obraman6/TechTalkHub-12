@@ -7,13 +7,23 @@ const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 function getSessionSecret(): string {
   const envSecret = process.env.SESSION_SECRET?.trim();
   if (envSecret && envSecret.length >= 16) return envSecret;
-  if (process.env.VERCEL || process.env.RENDER) {
+  if (
+    process.env.VERCEL ||
+    process.env.RENDER ||
+    process.env.RAILWAY_ENVIRONMENT ||
+    process.env.RAILWAY_SERVICE_ID ||
+    process.env.RAILWAY_PROJECT_ID
+  ) {
     const seed =
+      process.env.RAILWAY_SERVICE_ID ||
+      process.env.RAILWAY_PROJECT_ID ||
+      process.env.RAILWAY_PUBLIC_DOMAIN ||
       process.env.VERCEL_PROJECT_ID ||
       process.env.VERCEL_GIT_REPO_ID ||
       process.env.RENDER_SERVICE_ID ||
       process.env.RENDER_EXTERNAL_HOSTNAME ||
       process.env.VERCEL_URL ||
+      process.env.APP_URL ||
       'techtalkhub-cloud-session';
     return crypto.createHash('sha256').update(seed).digest('hex');
   }

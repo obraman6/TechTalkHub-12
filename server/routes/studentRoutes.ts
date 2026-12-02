@@ -6,6 +6,7 @@ import multer from 'multer';
 import { AuthenticatedRequest, logAudit, requireAuth } from '../auth';
 import {
   checkCertificateEligibility,
+  generateVerificationQrData,
   issueCertificateRecord,
   resolvePublicBaseUrl,
 } from '../certificates';
@@ -854,7 +855,7 @@ studentRouter.post('/student/courses/:courseId/claim-certificate', async (req: A
   res.status(201).json({ certificate });
 });
 
-studentRouter.get('/student/certificates', (req: AuthenticatedRequest, res) => {
+studentRouter.get('/student/certificates', async (req: AuthenticatedRequest, res) => {
   const userId = req.user!.id;
   const rows = db
     .prepare(
@@ -873,15 +874,26 @@ studentRouter.get('/student/certificates', (req: AuthenticatedRequest, res) => {
     )
     .all(userId) as Array<Record<string, unknown>>;
 
-  res.json({
-    certificates: rows.map((r) => {
+  const baseUrl = resolvePublicBaseUrl(req);
+  const certificates = await Promise.all(
+    rows.map(async (r) => {
       const effectivePhoto = r.student_photo_snapshot || r.current_photo_path;
+      const liveVerifyUrl = `${baseUrl}/verify/${String(r.certificate_id)}`;
+      const needsRefresh = r.verification_url !== liveVerifyUrl || !r.qr_code_data;
+      const qrCodeData = needsRefresh
+        ? await generateVerificationQrData(liveVerifyUrl)
+        : String(r.qr_code_data);
+
       return {
         ...r,
+        verification_url: liveVerifyUrl,
+        qr_code_data: qrCodeData,
         student_photo_url: effectivePhoto
           ? `/api/uploads/avatars/${path.basename(String(effectivePhoto))}`
           : null,
       };
-    }),
-  });
+    })
+  );
+
+  res.json({ certificates });
 });

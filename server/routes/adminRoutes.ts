@@ -11,7 +11,12 @@ import {
   requireAuth,
   requireRole,
 } from '../auth';
-import { issueCertificateRecord, replaceCertificateRecord, resolvePublicBaseUrl } from '../certificates';
+import {
+  generateVerificationQrData,
+  issueCertificateRecord,
+  replaceCertificateRecord,
+  resolvePublicBaseUrl,
+} from '../certificates';
 import { AVATAR_UPLOAD_DIR, db } from '../db';
 
 export const adminRouter = Router();
@@ -854,7 +859,7 @@ adminRouter.get('/admin/results', (_req, res) => {
 });
 
 // Certificates Management (Admin only)
-adminRouter.get('/admin/certificates', requireRole('admin'), (_req, res) => {
+adminRouter.get('/admin/certificates', requireRole('admin'), async (req, res) => {
   const certificates = db
     .prepare(
       `SELECT cert.*,
@@ -873,18 +878,29 @@ adminRouter.get('/admin/certificates', requireRole('admin'), (_req, res) => {
     )
     .all() as Array<Record<string, unknown>>;
 
-  res.json({
-    certificates: certificates.map((c) => {
+  const baseUrl = resolvePublicBaseUrl(req);
+  const enriched = await Promise.all(
+    certificates.map(async (c) => {
       const effectivePhoto = c.student_photo_snapshot || c.current_photo_path;
+      const liveVerifyUrl = `${baseUrl}/verify/${String(c.certificate_id)}`;
+      const needsRefresh = c.verification_url !== liveVerifyUrl || !c.qr_code_data;
+      const qrCodeData = needsRefresh
+        ? await generateVerificationQrData(liveVerifyUrl)
+        : String(c.qr_code_data);
+
       return {
         ...c,
+        verification_url: liveVerifyUrl,
+        qr_code_data: qrCodeData,
         student_photo_url: effectivePhoto
           ? `/api/uploads/avatars/${path.basename(String(effectivePhoto))}`
           : null,
         is_demo: Boolean(c.is_demo),
       };
-    }),
-  });
+    })
+  );
+
+  res.json({ certificates: enriched });
 });
 
 adminRouter.post(

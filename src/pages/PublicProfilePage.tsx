@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Award, CheckCircle2, Download, ExternalLink, MapPin, User } from 'lucide-react';
+import { Award, CheckCircle2, ExternalLink, MapPin, User } from 'lucide-react';
 import { TechTalkHubLogoMark } from '../components/Navbar';
 import { apiFetch } from '../lib/api';
 
@@ -220,13 +220,6 @@ export function PublicProfilePage() {
                     <ExternalLink className="w-3.5 h-3.5" />
                     Verify
                   </Link>
-                  <a
-                    href={`/api/certificates/${encodeURIComponent(cert.certificate_id)}/pdf`}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    PDF
-                  </a>
                 </div>
               </div>
             ))}
