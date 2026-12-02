@@ -6,7 +6,16 @@ const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getSessionSecret(): string {
   const envSecret = process.env.SESSION_SECRET?.trim();
-  return envSecret && envSecret.length >= 16 ? envSecret : EPHEMERAL_SESSION_SECRET;
+  if (envSecret && envSecret.length >= 16) return envSecret;
+  if (process.env.VERCEL) {
+    const seed =
+      process.env.VERCEL_PROJECT_ID ||
+      process.env.VERCEL_GIT_REPO_ID ||
+      process.env.VERCEL_URL ||
+      'techtalkhub-vercel-session';
+    return crypto.createHash('sha256').update(seed).digest('hex');
+  }
+  return EPHEMERAL_SESSION_SECRET;
 }
 
 export function hashPassword(password: string): string {

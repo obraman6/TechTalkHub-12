@@ -4,7 +4,12 @@ import fs from 'fs';
 import path from 'path';
 
 const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
-const rootBase = isServerless ? path.resolve('/tmp', 'techtalkhub') : process.cwd();
+const envStorageDir = process.env.STORAGE_DIR?.trim();
+const rootBase = envStorageDir
+  ? path.resolve(envStorageDir)
+  : isServerless
+    ? path.resolve('/tmp', 'techtalkhub')
+    : process.cwd();
 
 const DATA_DIR = path.resolve(rootBase, 'data');
 const UPLOAD_DIR = path.resolve(rootBase, 'uploads', 'avatars');
@@ -25,7 +30,11 @@ export const AVATAR_UPLOAD_DIR = UPLOAD_DIR;
 export const CERT_PDF_DIR = CERT_DIR;
 
 export const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
+try {
+  db.pragma('journal_mode = WAL');
+} catch {
+  // Fallback to default journal mode on constrained filesystems
+}
 db.pragma('foreign_keys = ON');
 
 export function initSchema(): void {

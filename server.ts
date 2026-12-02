@@ -3,7 +3,6 @@ import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
 import { authenticate } from './server/auth';
 import { initSchema, seedInitialData } from './server/db';
 import { adminRouter } from './server/routes/adminRoutes';
@@ -12,39 +11,62 @@ import { publicRouter } from './server/routes/publicRoutes';
 import { studentRouter } from './server/routes/studentRoutes';
 
 const PORT = Number(process.env.PORT || 3000);
+const isVercel = Boolean(process.env.VERCEL);
+
+const app = express();
+app.set('trust proxy', 1);
+
+let initPromise: Promise<void> | null = null;
+function ensureInitialized(): Promise<void> {
+  if (!initPromise) {
+    initPromise = (async () => {
+      initSchema();
+      await seedInitialData();
+    })().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
+}
+
+app.use(async (_req: Request, _res: Response, next: NextFunction) => {
+  try {
+    await ensureInitialized();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+app.use(authenticate);
+
+// API routes
+app.use('/api/auth', authRouter);
+app.use('/api', publicRouter);
+app.use('/api', studentRouter);
+app.use('/api', adminRouter);
+
+// API 404 fallback
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
+// Global error handler (friendly messages, technical logs kept server-side)
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  console.error('[TechTalkHub Server Error]', err);
+  if (err.message?.includes('File too large')) {
+    res.status(400).json({ error: 'Uploaded file exceeds the 2MB maximum size limit.' });
+    return;
+  }
+  res.status(500).json({ error: 'Something went wrong. Please try again.' });
+});
 
 async function startServer() {
-  initSchema();
-  await seedInitialData();
-
-  const app = express();
-  app.set('trust proxy', 1);
-
-  app.use(express.json({ limit: '2mb' }));
-  app.use(express.urlencoded({ extended: true }));
-  app.use(cookieParser());
-  app.use(authenticate);
-
-  // API routes
-  app.use('/api/auth', authRouter);
-  app.use('/api', publicRouter);
-  app.use('/api', studentRouter);
-  app.use('/api', adminRouter);
-
-  // API 404 fallback
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'API endpoint not found.' });
-  });
-
-  // Global error handler (friendly messages, technical logs kept server-side)
-  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-    console.error('[TechTalkHub Server Error]', err);
-    if (err.message?.includes('File too large')) {
-      res.status(400).json({ error: 'Uploaded file exceeds the 2MB maximum size limit.' });
-      return;
-    }
-    res.status(500).json({ error: 'Something went wrong. Please try again.' });
-  });
+  await ensureInitialized();
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
@@ -53,6 +75,7 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -76,7 +99,11 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start TechTalkHub server:', err);
-  process.exit(1);
-});
+if (!isVercel) {
+  startServer().catch((err) => {
+    console.error('Failed to start TechTalkHub server:', err);
+    process.exit(1);
+  });
+}
+
+export default app;
